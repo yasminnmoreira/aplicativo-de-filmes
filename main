@@ -1,0 +1,113 @@
+package gerenciador_de_filmes;
+
+import java.util.List;
+import java.util.Scanner;
+import org.bson.types.ObjectId;
+
+public class Main {
+    public static void main(String[] args) {
+        
+        FilmeService service = new FilmeService(); 
+        Scanner sc = new Scanner(System.in);
+        int opcao = 0;
+
+        do {
+            System.out.println("\n=== GERENCIADOR DE FILMES (MongoDB + Redis) ===");
+            System.out.println("1 - Cadastrar novo filme");
+            System.out.println("2 - Listar todos os filmes");
+            System.out.println("3 - Atualizar filme (por ID)");
+            System.out.println("4 - Excluir filme (por ID)");
+            System.out.println("0 - Sair");
+            System.out.print("Escolha: ");
+            
+            try {
+                if (sc.hasNextInt()) {
+                    opcao = sc.nextInt();
+                    sc.nextLine(); // Consome a nova linha
+                } else {
+                    System.err.println("Entrada inválida. Digite um número de 0 a 4.");
+                    sc.nextLine(); // Limpa a entrada inválida
+                    opcao = -1;
+                    continue; 
+                }
+                
+                switch (opcao) {
+                    case 1: {
+                        System.out.print("Título: ");
+                        String titulo = sc.nextLine();
+                        System.out.print("Ano de lançamento: ");
+                        int ano = sc.nextInt();
+                        sc.nextLine();
+                        System.out.print("Diretor: ");
+                        String diretor = sc.nextLine();
+                        
+                        service.cadastrar(new Filme(titulo, ano, diretor)); 
+                        break; 
+                    }
+                    case 2: {
+                        listarFilmes(service);
+                        break; 
+                    }
+                    case 3: {
+                        listarFilmes(service);
+                        System.out.print("\nDigite o ID do filme para atualizar (24 caracteres): ");
+                        String id = sc.nextLine();
+                        
+                        System.out.print("Novo título: ");
+                        String titulo = sc.nextLine();
+                        System.out.print("Novo ano de lançamento: ");
+                        int ano = sc.nextInt();
+                        sc.nextLine();
+                        System.out.print("Novo diretor: ");
+                        String diretor = sc.nextLine();
+                        
+                        service.atualizar(id, new Filme(titulo, ano, diretor)); 
+                        break; 
+                    }
+                    case 4: {
+                        listarFilmes(service);
+                        System.out.print("\nDigite o ID do filme para excluir (24 caracteres): ");
+                        String id = sc.nextLine();
+                        
+                        service.deletar(id);
+                        break; 
+                    }
+                    case 0: 
+                        System.out.println("Saindo do Gerenciador de Filmes. Tchau!");
+                        break;
+                    default: 
+                        System.out.println("Opção inválida!");
+                        break;
+                }
+            } catch (java.util.InputMismatchException e) {
+                 System.err.println("\n❌ Erro de entrada. Certifique-se de digitar números onde é esperado o Ano.");
+                 sc.nextLine(); // Limpa o buffer
+            } catch (IllegalArgumentException e) {
+                 System.err.println("\n❌ Erro de formato de ID. O ID deve ter 24 caracteres hexadecimais.");
+            } catch (RuntimeException e) {
+                // Captura falhas de conexão Mongo/Redis
+                System.err.println("\n❌ Falha na aplicação: " + e.getMessage());
+            } catch (Exception e) {
+                System.err.println("\nOcorreu um erro inesperado: " + e.getMessage());
+            }
+            
+        } while (opcao != 0);
+
+        // Fecha as conexões ao sair
+        ConexaoMongo.closeConnection();
+        ConexaoRedis.closeConnection();
+        sc.close();
+    }
+    
+    // Método auxiliar para listar filmes
+    private static void listarFilmes(FilmeService service) {
+         List<Filme> filmes = service.listar(); 
+         System.out.println("\n--- LISTA DE FILMES ---");
+         if (filmes.isEmpty()) {
+             System.out.println("Nenhum filme encontrado.");
+         } else {
+             filmes.forEach(System.out::println);
+         }
+         System.out.println("--------------------------");
+    }
+}
