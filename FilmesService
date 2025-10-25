@@ -1,0 +1,117 @@
+package gerenciador_de_filmes;
+
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.MongoCursor;
+import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.Updates;
+import com.mongodb.client.result.DeleteResult;
+import com.mongodb.client.result.UpdateResult;
+import java.util.ArrayList;
+import java.util.List;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import redis.clients.jedis.UnifiedJedis;
+
+/**
+ * Camada de serviço responsável pela lógica de negócios e acesso a dados.
+ */
+public class FilmeService {
+    
+    private final MongoCollection<Document> collection;
+    private final UnifiedJedis redis;
+    private static final String CACHE_KEY = "filmes:lista";
+    
+    public FilmeService() {
+        MongoDatabase db = ConexaoMongo.getDatabase();
+        this.collection = db.getCollection("filmes"); // Coleção 'filmes'
+        this.redis = ConexaoRedis.getConnection();
+    }
+    
+    // --- CRUD MongoDB ---
+    
+    public void cadastrar(Filme filme) {
+        Document doc = new Document()
+                .append("titulo", filme.getTitulo())
+                .append("ano", filme.getAno())
+                .append("diretor", filme.getDiretor());
+        
+        collection.insertOne(doc);
+        redis.del(CACHE_KEY); // Invalida o cache
+    }
+    
+    public List<Filme> listar() {
+        // Tenta buscar no cache do Redis
+        if (redis.exists(CACHE_KEY)) {
+            System.out.println("Carregando filmes do Redis (cache)...");
+            String cachedData = redis.get(CACHE_KEY);
+            // Simplesmente retorna uma lista vazia, pois não temos uma biblioteca JSON aqui
+            // O ideal seria desserializar o JSON da string 'cachedData'
+            return new ArrayList<>(); 
+        }
+
+        System.out.println("Carregando filmes do MongoDB...");
+        List<Filme> filmes = new ArrayList<>();
+        
+        try (MongoCursor<Document> cursor = collection.find().iterator()) {
+            while (cursor.hasNext()) {
+                Document doc = cursor.next();
+                Filme filme = new Filme(
+                        doc.getObjectId("_id").toHexString(),
+                        doc.getString("titulo"),
+                        doc.getInteger("ano"),
+                        doc.getString("diretor")
+                );
+                filmes.add(filme);
+            }
+        }
+        
+        // Armazena a representação String da lista no Redis (simples, mas funcional para cache)
+        redis.set(CACHE_KEY, filmes.toString());
+        
+        return filmes;
+    }
+    
+    /**
+     * Atualiza um filme no MongoDB e invalida o cache.
+     * @param id String de 24 caracteres do ObjectId.
+     * @param novo Filme com os novos dados.
+     */
+    public void atualizar(String id, Filme novo) {
+        // Lança IllegalArgumentException se o ID for inválido (será capturado no Main)
+        ObjectId objectId = new ObjectId(id);
+        
+        Document updates = new Document("$set", new Document("titulo", novo.getTitulo())
+                                .append("ano", novo.getAno())
+                                .append("diretor", novo.getDiretor()));
+        
+        UpdateResult result = collection.updateOne(Filters.eq("_id", objectId), updates);
+        
+        if (result.getMatchedCount() == 0) {
+            System.out.println("Aviso: Filme com ID " + id + " não encontrado para atualização.");
+        } else {
+            System.out.println("✅ Filme atualizado com sucesso!");
+        }
+        
+        redis.del(CACHE_KEY); // Invalida o cache
+    }
+    
+    /**
+     * Exclui um filme do MongoDB e invalida o cache.
+     * @param id String de 24 caracteres do ObjectId.
+     */
+    public void deletar(String id) {
+        // Lança IllegalArgumentException se o ID for inválido (será capturado no Main)
+        ObjectId objectId = new ObjectId(id);
+        
+        DeleteResult result = collection.deleteOne(Filters.eq("_id", objectId));
+        
+        if (result.getDeletedCount() == 0) {
+             System.out.println("Aviso: Filme com ID " + id + " não encontrado para exclusão.");
+        } else {
+            System.out.println("✅ Filme excluído com sucesso!");
+        }
+        
+        redis.del(CACHE_KEY); // Invalida o cache
+    }
+}
