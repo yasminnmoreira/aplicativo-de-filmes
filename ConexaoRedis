@@ -1,0 +1,55 @@
+package gerenciador_de_filmes;
+
+import redis.clients.jedis.DefaultJedisClientConfig;
+import redis.clients.jedis.HostAndPort;
+import redis.clients.jedis.JedisClientConfig;
+import redis.clients.jedis.exceptions.JedisConnectionException;
+import redis.clients.jedis.UnifiedJedis;
+
+/**
+ * Gerencia a conexão Singleton com o Redis.
+ */
+public class ConexaoRedis {
+
+    private static UnifiedJedis jedis;
+
+    // Configurações fornecidas pelo usuário
+    private static final String REDIS_HOST = "redis-12077.c10.us-east-1-4.ec2.redns.redis-cloud.com";
+    private static final int REDIS_PORT = 12077;
+    private static final String REDIS_USER = "default";
+    private static final String REDIS_PASSWORD = "root";
+
+    public static UnifiedJedis getConnection() {
+        if (jedis == null) {
+            try {
+                JedisClientConfig config = DefaultJedisClientConfig.builder()
+                        .user(REDIS_USER)
+                        .password(REDIS_PASSWORD)
+                        .build();
+
+                jedis = new UnifiedJedis(
+                        new HostAndPort(REDIS_HOST, REDIS_PORT),
+                        config
+                );
+                
+                // Testa a conexão
+                jedis.ping(); 
+                System.out.println("✅ Conexão Redis inicializada!");
+                
+            } catch (JedisConnectionException e) {
+                System.err.println("❌ Falha crítica ao conectar ao Redis. Verifique as credenciais e acesso à rede.");
+                throw new RuntimeException("Falha na inicialização do Redis.", e);
+            }
+        }
+        return jedis;
+    }
+    
+    // Método para fechar a conexão
+    public static void closeConnection() {
+        if (jedis != null) {
+            jedis.close();
+            jedis = null;
+            System.out.println("Conexão Redis fechada.");
+        }
+    }
+}
